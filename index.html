@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LogiTrack — Login</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: #1a1f2e;
+      --bg-panel: #232a3b;
+      --bg-card: #2a3347;
+      --accent-green: #2ecc71;
+      --accent-green-dim: #1a7a43;
+      --accent-red: #e74c3c;
+      --accent-orange: #f39c12;
+      --accent-blue: #3498db;
+      --text-primary: #e8eaf0;
+      --text-secondary: #8a9bc0;
+      --text-muted: #5a6b8a;
+      --border: #2f3d56;
+      --border-light: #3d4f6e;
+      --nav-bg: #141925;
+      --header-bg: #1e2535;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Barlow', sans-serif;
+      background: var(--bg-dark);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    /* Grid background */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(46,204,113,0.04) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(46,204,113,0.04) 1px, transparent 1px);
+      background-size: 40px 40px;
+      pointer-events: none;
+    }
+
+    /* Glowing orb */
+    body::after {
+      content: '';
+      position: fixed;
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, rgba(52,152,219,0.08) 0%, transparent 70%);
+      top: -150px; right: -150px;
+      pointer-events: none;
+    }
+
+    .login-wrap {
+      display: flex;
+      width: 860px;
+      max-width: 96vw;
+      min-height: 480px;
+      border-radius: 4px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 32px 80px rgba(0,0,0,0.5);
+      position: relative;
+      z-index: 1;
+    }
+
+    /* Left panel */
+    .login-brand {
+      background: var(--nav-bg);
+      width: 340px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 48px 36px;
+      border-right: 1px solid var(--border);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .login-brand::before {
+      content: '';
+      position: absolute;
+      bottom: -80px; left: -80px;
+      width: 320px; height: 320px;
+      background: radial-gradient(circle, rgba(46,204,113,0.07) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-icon {
+      width: 44px; height: 44px;
+      background: var(--accent-green);
+      border-radius: 3px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+    }
+
+    .brand-name {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .brand-tagline {
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      margin-top: 2px;
+    }
+
+    .brand-stats {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .stat-pill {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--bg-panel);
+      border-radius: 3px;
+      border-left: 3px solid var(--accent-green);
+    }
+
+    .stat-pill .dot {
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: var(--accent-green);
+      flex-shrink: 0;
+    }
+
+    .stat-pill.orange { border-color: var(--accent-orange); }
+    .stat-pill.orange .dot { background: var(--accent-orange); }
+    .stat-pill.blue { border-color: var(--accent-blue); }
+    .stat-pill.blue .dot { background: var(--accent-blue); }
+
+    .stat-pill span { font-size: 12px; color: var(--text-secondary); }
+    .stat-pill strong { font-size: 14px; color: var(--text-primary); }
+
+    .brand-footer {
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+    }
+
+    /* Right panel — form */
+    .login-form-panel {
+      flex: 1;
+      background: var(--bg-panel);
+      padding: 48px 44px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+
+    .form-heading {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+    }
+
+    .form-sub {
+      font-size: 13px;
+      color: var(--text-muted);
+      margin-bottom: 36px;
+    }
+
+    .field-group {
+      margin-bottom: 20px;
+    }
+
+    .field-group label {
+      display: block;
+      font-size: 11px;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .field-group input {
+      width: 100%;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 3px;
+      padding: 12px 16px;
+      font-family: 'Barlow', sans-serif;
+      font-size: 14px;
+      color: var(--text-primary);
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    .field-group input:focus {
+      border-color: var(--accent-green);
+    }
+
+    .field-group input::placeholder { color: var(--text-muted); }
+
+    .error-msg {
+      background: rgba(231,76,60,0.12);
+      border: 1px solid rgba(231,76,60,0.3);
+      color: #e74c3c;
+      font-size: 12px;
+      padding: 10px 14px;
+      border-radius: 3px;
+      margin-bottom: 20px;
+      display: none;
+    }
+
+    .error-msg.show { display: block; }
+
+    .btn-login {
+      width: 100%;
+      padding: 13px;
+      background: var(--accent-green);
+      color: #fff;
+      border: none;
+      border-radius: 3px;
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 16px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      margin-top: 8px;
+    }
+
+    .btn-login:hover { background: #27ae60; }
+    .btn-login:active { transform: scale(0.99); }
+
+    .hint-accounts {
+      margin-top: 24px;
+      padding: 14px;
+      background: var(--bg-dark);
+      border-radius: 3px;
+      border: 1px solid var(--border);
+    }
+
+    .hint-accounts p {
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 8px;
+    }
+
+    .hint-account-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-secondary);
+      padding: 3px 0;
+    }
+
+    .hint-account-row span { color: var(--accent-green); font-weight: 600; }
+  </style>
+</head>
+<body>
+
+<div class="login-wrap">
+  <!-- Brand Panel -->
+  <div class="login-brand">
+    <div>
+      <div class="brand-logo">
+        <div class="brand-icon">🚚</div>
+        <div>
+          <div class="brand-name">LogiTrack</div>
+          <div class="brand-tagline">Logistics Management</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="brand-stats">
+      <div class="stat-pill">
+        <div class="dot"></div>
+        <div>
+          <div><strong>Pending Requests</strong></div>
+          <div><span>Awaiting action</span></div>
+        </div>
+      </div>
+      <div class="stat-pill orange">
+        <div class="dot"></div>
+        <div>
+          <strong>Needs Signature</strong>
+          <div><span>Coordinator review</span></div>
+        </div>
+      </div>
+      <div class="stat-pill blue">
+        <div class="dot"></div>
+        <div>
+          <strong>Upload Pending</strong>
+          <div><span>Documents required</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="brand-footer">EGYPTIAN REFINING COMPANY © 2026</div>
+  </div>
+
+  <!-- Form Panel -->
+  <div class="login-form-panel">
+    <div class="form-heading">Sign In</div>
+    <div class="form-sub">Enter your credentials to access the system</div>
+
+    <div class="error-msg" id="errorMsg">Invalid username or password. Please try again.</div>
+
+    <div class="field-group">
+      <label>Username</label>
+      <input type="text" id="username" placeholder="Enter your username" autocomplete="off" />
+    </div>
+
+    <div class="field-group">
+      <label>Password</label>
+      <input type="password" id="password" placeholder="Enter your password" />
+    </div>
+
+    <button class="btn-login" onclick="handleLogin()">Sign In →</button>
+
+    <div class="hint-accounts">
+      <p>Test Accounts</p>
+      <div class="hint-account-row"><span>Logistic</span> — <em>Logistics Coordinator</em></div>
+      <div class="hint-account-row"><span>Logistics_Manager</span> — <em>Sees everything</em></div>
+      <div class="hint-account-row"><span>IT_Tech</span> — <em>Requester (mgr IT_Manager)</em></div>
+      <div class="hint-account-row"><span>Procurement_Eng</span> — <em>Requester (mgr Procurement_Manager)</em></div>
+      <div class="hint-account-row"><span>User</span> — <em>Requester (mgr General_Manager)</em></div>
+      <div class="hint-account-row"><span>Safety_Officer</span> — <em>Mgr Safety_Manager</em></div>
+      <div style="font-size:10px;color:var(--text-muted);margin-top:6px">Password = Username for all accounts</div>
+    </div>
+  </div>
+</div>
+
+<script src="js/shared.js"></script>
+<script>
+  const USERS = USER_REGISTRY;
+
+  function handleLogin() {
+    const u = document.getElementById('username').value.trim();
+    const p = document.getElementById('password').value.trim();
+    const err = document.getElementById('errorMsg');
+
+    if (USERS[u] && USERS[u].password === p) {
+      err.classList.remove('show');
+      sessionStorage.setItem('logi_user', u);
+      sessionStorage.setItem('logi_role', USERS[u].role);
+      sessionStorage.setItem('logi_dept', USERS[u].dept);
+      sessionStorage.setItem('logi_display', USERS[u].display);
+      window.location.href = 'dashboard.html';
+    } else {
+      err.classList.add('show');
+    }
+  }
+
+  document.addEventListener('keydown', e => { if (e.key === 'Enter') handleLogin(); });
+</script>
+</body>
+</html>

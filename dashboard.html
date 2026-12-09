@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LogiTrack — Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/shared.css"/>
+  <style>
+    .section-heading {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 13px;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .section-heading::after {
+      content: '';
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+
+    /* Today focus box */
+    .today-focus {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 24px;
+      margin-bottom: 28px;
+    }
+
+    .today-focus-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 20px;
+    }
+
+    .today-title {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+
+    .today-date {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .today-bars {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 20px;
+      margin-top: 8px;
+    }
+
+    .bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .bar-track {
+      width: 100%;
+      height: 160px;
+      background: var(--bg-dark);
+      border-radius: 3px;
+      display: flex;
+      align-items: flex-end;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      position: relative;
+    }
+
+    .bar-fill {
+      width: 100%;
+      border-radius: 2px 2px 0 0;
+      transition: height 1s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .bar-col .count {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 28px;
+      font-weight: 700;
+    }
+
+    .bar-col .label {
+      font-size: 11px;
+      color: var(--text-muted);
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    /* Chart canvas */
+    .chart-wrap {
+      position: relative;
+      height: 220px;
+    }
+
+    canvas { display: block; }
+
+    /* Period toggle */
+    .period-toggle {
+      display: flex;
+      gap: 4px;
+    }
+
+    .period-btn {
+      padding: 5px 12px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      font-size: 11px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-family: 'Barlow', sans-serif;
+      transition: all 0.15s;
+    }
+
+    .period-btn.active, .period-btn:hover {
+      background: var(--accent-green-bg);
+      border-color: var(--accent-green-dim);
+      color: var(--accent-green);
+    }
+
+    .charts-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin-bottom: 28px;
+    }
+
+    .recent-table-wrap {
+      margin-bottom: 28px;
+    }
+
+    .quick-actions {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+
+    .qa-card {
+      flex: 1;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      text-decoration: none;
+      color: inherit;
+    }
+
+    .qa-card:hover {
+      border-color: var(--qa-color, var(--accent-green));
+      background: var(--bg-card);
+    }
+
+    .qa-card .qa-icon {
+      font-size: 28px;
+      width: 50px; height: 50px;
+      background: var(--bg-dark);
+      border-radius: 3px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .qa-card .qa-label {
+      font-family: 'Barlow Condensed', sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+
+    .qa-card .qa-sub { font-size: 11px; color: var(--text-muted); }
+  </style>
+</head>
+<body>
+
+<div class="app-layout" id="appLayout">
+  <!-- Sidebar injected by JS -->
+  <div class="main">
+    <div class="topbar">
+      <div>
+        <div class="topbar-title">Dashboard</div>
+        <div class="topbar-breadcrumb">Overview &amp; Analytics</div>
+      </div>
+      <div class="topbar-actions" id="newReqBtn">
+        <!-- shown only for User role -->
+      </div>
+    </div>
+
+    <div class="page-content">
+
+      <!-- TODAY FOCUS BOX -->
+      <div class="section-heading">Today at a Glance</div>
+      <div class="today-focus">
+        <div class="today-focus-header">
+          <div class="today-title">📅 Today's Request Breakdown</div>
+          <div class="today-date" id="todayDate"></div>
+        </div>
+        <div class="today-bars">
+          <div class="bar-col">
+            <div class="count" id="todayPendingCount" style="color:var(--accent-orange)">0</div>
+            <div class="bar-track">
+              <div class="bar-fill" id="barPending" style="background:var(--accent-orange); height:0%"></div>
+            </div>
+            <div class="label">⏳ Pending</div>
+          </div>
+          <div class="bar-col">
+            <div class="count" id="todayActionCount" style="color:var(--accent-red)">0</div>
+            <div class="bar-track">
+              <div class="bar-fill" id="barAction" style="background:var(--accent-red); height:0%"></div>
+            </div>
+            <div class="label">✍️ Needs Signature</div>
+          </div>
+          <div class="bar-col">
+            <div class="count" id="todayUploadCount" style="color:var(--accent-blue)">0</div>
+            <div class="bar-track">
+              <div class="bar-fill" id="barUpload" style="background:var(--accent-blue); height:0%"></div>
+            </div>
+            <div class="label">📤 Upload Pending</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STAT TILES -->
+      <div class="section-heading">All Time Stats</div>
+      <div class="stat-grid" style="margin-bottom:28px">
+        <div class="stat-tile" style="--tile-color:var(--accent-orange)">
+          <div class="label">Pending</div>
+          <div class="value" id="stPending">0</div>
+          <div class="sub">Awaiting review</div>
+        </div>
+        <div class="stat-tile" style="--tile-color:var(--accent-red)">
+          <div class="label">Awaiting Approvals</div>
+          <div class="value" id="stAction">0</div>
+          <div class="sub">Dept manager step</div>
+        </div>
+        <div class="stat-tile" style="--tile-color:var(--accent-blue)">
+          <div class="label">Awaiting Safety</div>
+          <div class="value" id="stUpload">0</div>
+          <div class="sub">Safety review step</div>
+        </div>
+        <div class="stat-tile" style="--tile-color:var(--accent-green)">
+          <div class="label">Approved</div>
+          <div class="value" id="stApproved">0</div>
+          <div class="sub">Ready to proceed</div>
+        </div>
+        <div class="stat-tile" style="--tile-color:var(--accent-purple)">
+          <div class="label">Finished</div>
+          <div class="value" id="stFinished">0</div>
+          <div class="sub">Completed</div>
+        </div>
+        <div class="stat-tile" style="--tile-color:var(--text-muted)">
+          <div class="label">Archived</div>
+          <div class="value" id="stArchived">0</div>
+          <div class="sub">In archive</div>
+        </div>
+      </div>
+
+      <!-- CHARTS -->
+      <div class="section-heading">Trends</div>
+      <div class="charts-row">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Requests Over Time</div>
+              <div class="card-subtitle">Volume by period</div>
+            </div>
+            <div class="period-toggle">
+              <button class="period-btn active" onclick="switchPeriod('day', this)">Day</button>
+              <button class="period-btn" onclick="switchPeriod('month', this)">Month</button>
+              <button class="period-btn" onclick="switchPeriod('year', this)">Year</button>
+            </div>
+          </div>
+          <div style="padding:20px">
+            <div class="chart-wrap">
+              <canvas id="trendChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Status Distribution</div>
+              <div class="card-subtitle">Current breakdown</div>
+            </div>
+          </div>
+          <div style="padding:20px">
+            <div class="chart-wrap">
+              <canvas id="statusChart"></canvas>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- QUICK ACTIONS -->
+      <div class="section-heading">Quick Actions</div>
+      <div class="quick-actions" id="quickActions"></div>
+
+      <!-- RECENT REQUESTS -->
+      <div class="section-heading">Recent Requests</div>
+      <div class="card recent-table-wrap">
+        <table class="data-table" id="recentTable">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Subject</th>
+              <th>From → To</th>
+              <th>Status</th>
+              <th>Created</th>
+            </tr>
+          </thead>
+          <tbody id="recentBody"></tbody>
+        </table>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script src="js/shared.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const u = requireAuth();
+// Reset stale seed data
+if (!localStorage.getItem('logi_data_v3')) {
+  localStorage.removeItem('logi_requests');
+  localStorage.removeItem('logi_requests_v3');
+  localStorage.setItem('logi_data_v3','1');
+}
+
+
+// Inject sidebar
+document.getElementById('appLayout').insertAdjacentHTML('afterbegin', renderSidebar('dashboard'));
+setNavActive('dashboard');
+refreshBadges();
+
+// Today date
+document.getElementById('todayDate').textContent = new Date().toLocaleDateString('en-GB', {weekday:'long', year:'numeric', month:'long', day:'numeric'});
+
+// New request button for users
+{
+  document.getElementById('newReqBtn').innerHTML = `<button class="btn btn-primary" onclick="window.location.href='pending.html?new=1'">+ New Request</button>`;
+}
+
+const reqs = getRequests();
+
+// ── Today's breakdown ───────────────────────────────────────
+const todayStart = new Date(); todayStart.setHours(0,0,0,0);
+const todayTs = todayStart.getTime();
+const todays = reqs.filter(r => r.created >= todayTs);
+
+const visibleReqs = reqs.filter(r => canSee(u, r));
+const tPending = visibleReqs.filter(r => ['awaiting_manager','awaiting_safety','awaiting_logistics'].includes(r.status)).length;
+const tAction  = visibleReqs.filter(r => canActOn(u, r)).length;
+const tUpload  = visibleReqs.filter(r => r.status === 'inspection').length;
+
+document.getElementById('todayPendingCount').textContent = tPending;
+document.getElementById('todayActionCount').textContent  = tAction;
+document.getElementById('todayUploadCount').textContent  = tUpload;
+
+const maxVal = Math.max(tPending, tAction, tUpload, 1);
+setTimeout(() => {
+  document.getElementById('barPending').style.height = (tPending / maxVal * 90) + '%';
+  document.getElementById('barAction').style.height  = (tAction  / maxVal * 90) + '%';
+  document.getElementById('barUpload').style.height  = (tUpload  / maxVal * 90) + '%';
+}, 100);
+
+// ── Stat tiles ───────────────────────────────────────────────
+const visReqs = getRequests().filter(r => canSee(u, r));
+const counts = {};
+visReqs.forEach(r => { counts[r.status] = (counts[r.status] || 0) + 1; });
+document.getElementById('stPending').textContent  = counts['pending'] || 0;
+document.getElementById('stAction').textContent   = counts['awaiting_manager'] || 0;
+document.getElementById('stUpload').textContent   = counts['awaiting_safety'] || 0;
+document.getElementById('stApproved').textContent = counts['approved'] || 0;
+document.getElementById('stFinished').textContent = counts['finished'] || 0;
+document.getElementById('stArchived').textContent = counts['archived'] || 0;
+
+// ── Chart.js defaults ────────────────────────────────────────
+Chart.defaults.color = '#8a9bc0';
+Chart.defaults.borderColor = '#2f3d56';
+Chart.defaults.font.family = 'Barlow';
+
+// ── Trend chart ──────────────────────────────────────────────
+let trendChart;
+const now = Date.now();
+
+function getDayData() {
+  const labels = ['00:00','04:00','08:00','12:00','16:00','20:00','Now'];
+  const data = labels.map(() => Math.floor(Math.random() * 5));
+  return { labels, data };
+}
+
+function getMonthData() {
+  const labels = [];
+  const data = [];
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i);
+    labels.push(d.toLocaleDateString('en-GB', {day:'2-digit', month:'short'}));
+    data.push(visibleReqs.filter(r => {
+      const rd = new Date(r.created); const dd = new Date();
+      dd.setDate(dd.getDate() - i);
+      return rd.toDateString() === dd.toDateString();
+    }).length || Math.floor(Math.random() * 4 + 1));
+  }
+  return { labels, data };
+}
+
+function getYearData() {
+  const labels = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const curMonth = new Date().getMonth();
+  const data = labels.map((_, i) => i <= curMonth ? Math.floor(Math.random() * 20 + 5) : 0);
+  return { labels, data };
+}
+
+function switchPeriod(period, btn) {
+  document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const d = period === 'day' ? getDayData() : period === 'month' ? getMonthData() : getYearData();
+  trendChart.data.labels = d.labels;
+  trendChart.data.datasets[0].data = d.data;
+  trendChart.update();
+}
+
+const ctx1 = document.getElementById('trendChart').getContext('2d');
+const initData = getMonthData();
+trendChart = new Chart(ctx1, {
+  type: 'bar',
+  data: {
+    labels: initData.labels,
+    datasets: [{
+      label: 'Requests',
+      data: initData.data,
+      backgroundColor: 'rgba(46,204,113,0.4)',
+      borderColor: 'rgba(46,204,113,0.8)',
+      borderWidth: 1,
+      borderRadius: 2,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { grid: { color: '#2f3d56' }, beginAtZero: true, ticks: { stepSize: 1 } },
+      x: { grid: { display: false } }
+    }
+  }
+});
+
+// ── Status donut chart ───────────────────────────────────────
+const ctx2 = document.getElementById('statusChart').getContext('2d');
+new Chart(ctx2, {
+  type: 'doughnut',
+  data: {
+    labels: ['Pending', 'Needs Action', 'Upload Pending', 'Approved', 'Finished', 'Archived'],
+    datasets: [{
+      data: [
+        counts['pending'] || 0,
+        counts['awaiting_manager'] || 0,
+        counts['awaiting_safety'] || 0,
+        counts['approved'] || 0,
+        counts['finished'] || 0,
+        counts['archived'] || 0,
+      ],
+      backgroundColor: [
+        'rgba(243,156,18,0.7)',
+        'rgba(231,76,60,0.7)',
+        'rgba(52,152,219,0.7)',
+        'rgba(46,204,113,0.7)',
+        'rgba(155,89,182,0.7)',
+        'rgba(90,107,138,0.5)',
+      ],
+      borderColor: 'var(--bg-panel)',
+      borderWidth: 2,
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: {
+      legend: { position: 'right', labels: { font: { size: 11 }, boxWidth: 12, padding: 12 } }
+    },
+    cutout: '65%',
+  }
+});
+
+// ── Quick actions ────────────────────────────────────────────
+const isCoord = u.role === 'coordinator';
+const qas = isCoord ? [
+  { icon:'➕', label:'New Request', sub:'Submit a logistics request', href:'pending.html?new=1', color:'var(--accent-green)' },
+  { icon:'✍️', label:'Review Actions', sub:'Sign pending requests', href:'needs-action.html', color:'var(--accent-red)' },
+  { icon:'📋', label:'All Pending', sub:'View all pending', href:'pending.html', color:'var(--accent-orange)' },
+  { icon:'🗂️', label:'Archive', sub:'Browse archived docs', href:'archive.html', color:'var(--text-secondary)' },
+] : [
+  { icon:'➕', label:'New Request', sub:'Submit a logistics request', href:'pending.html?new=1', color:'var(--accent-green)' },
+  { icon:'🕐', label:'My Requests', sub:'Track your requests', href:'pending.html', color:'var(--accent-orange)' },
+  { icon:'✅', label:'Finished', sub:'Completed requests', href:'finished.html', color:'var(--accent-purple)' },
+];
+
+document.getElementById('quickActions').innerHTML = qas.map(q =>
+  `<a class="qa-card" href="${q.href}" style="--qa-color:${q.color}">
+    <div class="qa-icon">${q.icon}</div>
+    <div><div class="qa-label">${q.label}</div><div class="qa-sub">${q.sub}</div></div>
+  </a>`
+).join('');
+
+// ── Recent table ─────────────────────────────────────────────
+const recent = [...visibleReqs].sort((a,b) => b.created - a.created).slice(0, 6);
+document.getElementById('recentBody').innerHTML = recent.map(r =>
+  `<tr>
+    <td class="td-id">#${r.id}</td>
+    <td class="td-subject">${r.subject}</td>
+    <td style="font-size:12px;color:var(--text-muted)">${r.from} → ${r.to}</td>
+    <td>${statusBadge(r.status)}</td>
+    <td style="font-size:12px;color:var(--text-muted)">${fmtDateShort(r.created)}</td>
+  </tr>`
+).join('') || `<tr><td colspan="5" style="text-align:center;padding:40px;color:var(--text-muted)">No requests yet</td></tr>`;
+</script>
+</body>
+</html>
