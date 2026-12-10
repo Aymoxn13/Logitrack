@@ -144,7 +144,6 @@
         </div>
         <input type="file" id="nrFile" style="display:none" multiple onchange="handleFileSelect(this)"/>
         <div id="fileList" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div>
-        <div id="nrFileErr" class="ed-err"></div>
       </div>
     </div>
     <div class="modal-footer">
@@ -383,7 +382,7 @@ function renderTable() {
             <div class="detail-field"><label>Submitted</label><span>${fmtDate(r.created)}</span></div>
             <div class="detail-field" style="grid-column:1/-1"><label>Notes</label><span style="white-space:pre-wrap">${esc(r.notes) || '—'}</span></div>
           </div>
-          ${r.documents.length ? `<div style="margin-top:8px"><div style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px">Documents</div><div style="display:flex;flex-wrap:wrap;gap:6px">${r.documents.map((d, i) => docChipHTML(d, r.id, i)).join('')}</div></div>` : ''}
+          ${r.documents.length ? `<div style="margin-top:8px"><div style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:8px">Documents</div><div style="display:flex;flex-wrap:wrap;gap:6px">${r.documents.map(d => `<span class="doc-chip">&#x1F4C4; ${esc(d.name)} <small style="color:var(--text-muted)">${esc(d.size)}</small></span>`).join('')}</div></div>` : ''}
         </div>
       </td></tr>`
     ];
@@ -597,29 +596,16 @@ function openProvide(id) {
   document.getElementById('provErr').style.display = 'none';
   openModal('provModal');
 }
-let provReading = 0;
-async function provSelect(input) {
-  const files = Array.from(input.files || []);
-  input.value = '';
-  const err = document.getElementById('provErr');
-  err.style.display = 'none';
-  provReading++;
-  for (const f of files) {
-    try {
-      const att = await fileToAttachment(f);
-      att.extra = true; provFiles.push(att);
-    } catch (e) { err.textContent = '\u26A0\uFE0F ' + e.message; err.style.display = 'block'; }
-  }
-  provReading--;
-  document.getElementById('provList').innerHTML = provFiles.map(f =>
-    '<span class="doc-chip">' + docIcon(f) + ' ' + esc(f.name) + ' <small>' + esc(f.size) + '</small></span>').join('');
+function provSelect(input) {
+  provFiles = Array.from(input.files).map(f => ({ name:f.name, size:formatSize(f.size), extra:true }));
+  document.getElementById('provList').innerHTML = provFiles.map(f => '<span class="doc-chip">&#x1F4C4; ' + esc(f.name) + ' <small>' + f.size + '</small></span>').join('');
+  document.getElementById('provErr').style.display = 'none';
 }
 function confirmProvide() {
   const err = document.getElementById('provErr'), note = document.getElementById('provNote').value.trim();
   const fail = m => { err.textContent = '\u26A0\uFE0F ' + m; err.style.display = 'block'; };
   const reqs = getRequests(); const r = reqs.find(x => x.id === provId), x = r && r.extra;
   if (!r || r.status !== 'awaiting_extra' || x.replied || u.username !== r.requester) return;
-  if (provReading) return fail('Still reading the files — one moment.');
   if (x.needDocs && !provFiles.length) return fail('Documents were requested — attach at least one.');
   if (!provFiles.length && !note) return fail('Write a reply or attach a document.');
   r.documents = r.documents.concat(provFiles);
@@ -641,7 +627,6 @@ function openView(id, fromId) {
   let fb = '';
   if (fromId) fb += `<button class="btn btn-secondary" onclick="openView(${fromId})">&#x2190; Back to #${fromId}</button>`;
   fb += `<button class="btn btn-secondary" onclick="closeModal('viewModal')">Close</button>`;
-  if (canEdit(u, r)) fb += `<button class="btn btn-secondary" onclick="closeModal('viewModal');openEditReq(${r.id})">&#x270F;&#xFE0F; Edit</button>`;
   if (canLinkFrom(u, r)) fb += `<button class="btn btn-orange" onclick="closeModal('viewModal');openNewReq({parentId:${r.id}})">&#x21AA; Create Follow-up</button>`;
   if (canActOn(u, r)) {
     if (r.status === 'awaiting_extra') {
@@ -696,7 +681,6 @@ function openNewReq(opts) {
   document.getElementById('nrDir').value = 'out';
   document.getElementById('fileList').innerHTML = '';
   document.getElementById('nrFile').value = '';
-  document.getElementById('nrFileErr').style.display = 'none';
   const z = document.getElementById('nrUploadZone'); z.style.borderColor = ''; z.style.background = '';
   document.getElementById('uploadRequiredMsg').style.display = 'none';
   document.getElementById('nrTitle').textContent = 'New Logistics Request';
@@ -719,24 +703,13 @@ function openNewReq(opts) {
   typeChanged();
   openModal('newReqModal');
 }
-let filesReading = 0;
-async function handleFileSelect(input) {
-  const files = Array.from(input.files || []);
-  input.value = '';
-  const err = document.getElementById('nrFileErr'), zone = document.getElementById('nrUploadZone');
-  err.style.display = 'none';
-  filesReading++; zone.style.opacity = '0.6';
-  document.getElementById('fileList').innerHTML = '<span style="font-size:12px;color:var(--text-muted)">Saving ' + files.length + ' file' + (files.length > 1 ? 's' : '') + '…</span>';
-  for (const f of files) {
-    try { newFiles.push(await fileToAttachment(f)); }
-    catch (e) { err.textContent = '\u26A0\uFE0F ' + e.message; err.style.display = 'block'; }
-  }
-  filesReading--; zone.style.opacity = '';
+function handleFileSelect(input) {
+  newFiles = Array.from(input.files).map(f => ({ name:f.name, size:formatSize(f.size) }));
   document.getElementById('fileList').innerHTML = newFiles.map(f =>
-    '<span class="doc-chip">' + docIcon(f) + ' ' + esc(f.name) + ' <small style="color:var(--text-muted)">' + esc(f.size) + '</small></span>').join('');
+    '<span class="doc-chip">&#x1F4C4; ' + esc(f.name) + ' <small style="color:var(--text-muted)">' + f.size + '</small></span>').join('');
   if (newFiles.length) {
-    zone.style.borderColor = 'var(--accent-green)';
-    zone.style.background = 'rgba(46,204,113,0.05)';
+    document.getElementById('nrUploadZone').style.borderColor = 'var(--accent-green)';
+    document.getElementById('nrUploadZone').style.background = 'rgba(46,204,113,0.05)';
     document.getElementById('uploadRequiredMsg').style.display = 'none';
   }
 }
@@ -747,7 +720,6 @@ function submitNewRequest() {
   const zone = document.getElementById('nrUploadZone'), msg = document.getElementById('uploadRequiredMsg');
   zone.style.borderColor = ''; zone.style.background = ''; msg.style.display = 'none';
   if (!subj || !from || !to) { toast('Please fill in all required fields', 'error'); return; }
-  if (filesReading) { toast('Still reading the files — one moment', 'error'); return; }
   if (!newFiles.length) {
     zone.style.borderColor = 'var(--accent-red)'; zone.style.background = 'rgba(231,76,60,0.05)';
     msg.style.display = 'block'; zone.scrollIntoView({ behavior:'smooth', block:'center' });

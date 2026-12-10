@@ -126,7 +126,7 @@ function renderTable() {
       <td class="td-subject">${esc(r.subject)}${r.parentId ? ' &#x1F517;' : ''}</td>
       <td style="font-size:12px;color:var(--text-muted)">${esc(r.from)} &#x2192; ${esc(r.to)}</td>
       <td class="td-requester">${esc(r.requester)}</td>
-      <td>${r.documents.length ? r.documents.map((d, i) => docChipHTML(d, r.id, i)).join(' ') : '<span style="color:var(--text-muted);font-size:12px">No docs</span>'}</td>
+      <td>${r.documents.length ? r.documents.map(d => `<span class="doc-chip">&#x1F4C4; ${esc(d.name)}</span>`).join(' ') : '<span style="color:var(--text-muted);font-size:12px">No docs</span>'}</td>
       <td style="font-size:12px;color:var(--text-muted);white-space:nowrap">${fmtDate(completedAt(r))}</td>
       <td><div style="display:flex;gap:6px">
         <button class="action-btn view" onclick="openView(${r.id})">View</button>
