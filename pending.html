@@ -109,13 +109,13 @@
           <label class="chk"><input type="checkbox" id="nrExternal" onchange="pickType('external')"/> External</label>
         </div>
         <div id="nrOutsideBox" style="display:none;margin-top:12px;padding:12px;background:var(--bg-dark);border:1px solid var(--border);border-radius:3px">
+          <div style="margin-bottom:10px;font-size:11px;color:var(--text-muted)">External requests go to Logistics, who may send them back to you for extra information, documents or approvals.</div>
           <label class="chk"><input type="checkbox" id="nrOutside" onchange="typeChanged()"/> Outside the company</label>
           <div id="nrDirRow" style="display:none;margin-top:10px">
             <select id="nrDir">
               <option value="out">Leaving the company</option>
               <option value="in">Coming into the company</option>
             </select>
-            <div style="margin-top:8px;font-size:11px;color:var(--text-muted)">The Logistics Coordinator may ask you for extra documents and/or approvals on outside requests.</div>
           </div>
         </div>
         <div id="nrTypeErr" style="display:none;margin-top:6px;font-size:12px;color:var(--accent-red)">&#x26A0;&#xFE0F; Choose Internal or External.</div>
@@ -245,17 +245,17 @@
       <button class="modal-close" onclick="closeModal('extraModal')">&#x2715;</button>
     </div>
     <div class="modal-body">
-      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">Request <strong id="exReqId"></strong> is outside the company. Choose what you need before you can approve it.</p>
+      <p style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">Request <strong id="exReqId"></strong> will go back to the requester, who must answer before you can decide. Tick anything that is also required.</p>
       <div class="form-row">
-        <label class="chk"><input type="checkbox" id="exDocs"/> Extra documents (from the requester)</label>
-        <label class="chk" style="margin-top:8px"><input type="checkbox" id="exAppr" onchange="exToggle()"/> Extra approval</label>
+        <label class="chk"><input type="checkbox" id="exDocs"/> Requester must attach documents</label>
+        <label class="chk" style="margin-top:8px"><input type="checkbox" id="exAppr" onchange="exToggle()"/> Also needs an approval from someone</label>
         <div id="exApprRow" style="display:none;margin-top:10px">
           <label>Approval needed from</label>
           <select id="exApprover"></select>
         </div>
       </div>
       <div class="form-row">
-        <label>What exactly is needed <span style="color:var(--accent-red)">* required</span></label>
+        <label>What do you need from the requester <span style="color:var(--accent-red)">* required</span></label>
         <textarea id="exNote" placeholder="e.g. Customs release form + Safety Manager sign-off" style="min-height:90px"></textarea>
       </div>
       <div id="exErr" style="display:none;font-size:12px;color:var(--accent-red)"></div>
@@ -267,25 +267,29 @@
   </div>
 </div>
 
-<!-- ── Provide Extra Documents Modal (Requester) ──────────── -->
+<!-- ── Respond to Logistics Modal (Requester) ─────────────── -->
 <div class="modal-backdrop" id="provModal">
   <div class="modal" style="width:520px">
     <div class="modal-header">
-      <div class="modal-title">Provide Extra Documents</div>
+      <div class="modal-title">Respond to Logistics</div>
       <button class="modal-close" onclick="closeModal('provModal')">&#x2715;</button>
     </div>
     <div class="modal-body">
       <div id="provAsk" class="gate-row" style="white-space:pre-wrap;margin-bottom:14px"></div>
       <div class="form-row">
-        <label>Attach Documents <span style="color:var(--accent-red)">* required</span></label>
+        <label>Your reply</label>
+        <textarea id="provNote" placeholder="Write the information that was asked for..." style="min-height:90px"></textarea>
+      </div>
+      <div class="form-row">
+        <label>Attach Documents <span id="provReq" style="color:var(--accent-red)"></span></label>
         <input type="file" id="provFile" multiple onchange="provSelect(this)"/>
         <div id="provList" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div>
-        <div id="provErr" style="display:none;margin-top:6px;font-size:12px;color:var(--accent-red)">&#x26A0;&#xFE0F; Attach at least one document.</div>
       </div>
+      <div id="provErr" style="display:none;font-size:12px;color:var(--accent-red)"></div>
     </div>
     <div class="modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('provModal')">Cancel</button>
-      <button class="btn btn-primary" onclick="confirmProvide()">Submit Documents</button>
+      <button class="btn btn-primary" onclick="confirmProvide()">Send Response</button>
     </div>
   </div>
 </div>
@@ -398,8 +402,8 @@ function buildRowActions(r) {
   if (!canActOn(u, r)) return btns;
   if (r.status === 'awaiting_extra') {
     const x = r.extra || {};
-    if (x.needDocs && !x.docsDone && u.username === r.requester)
-      btns += `<button class="action-btn approve" onclick="openProvide(${r.id})">Provide Documents</button>`;
+    if (!x.replied && u.username === r.requester)
+      btns += `<button class="action-btn approve" onclick="openProvide(${r.id})">Respond</button>`;
     if (x.needApproval && !x.approvalDone && u.username === x.approver) {
       btns += `<button class="action-btn approve" onclick="approveStep(${r.id})">Approve</button>`;
       btns += `<button class="action-btn reject" onclick="openReject(${r.id})">Reject</button>`;
@@ -408,7 +412,7 @@ function buildRowActions(r) {
   }
   if (['awaiting_manager','awaiting_safety','awaiting_logistics'].includes(r.status)) {
     btns += `<button class="action-btn approve" onclick="approveStep(${r.id})">${r.status === 'awaiting_logistics' ? 'Approve &amp; Accept' : 'Approve'}</button>`;
-    if (r.status === 'awaiting_logistics' && isOutside(r))
+    if (r.status === 'awaiting_logistics' && !isInternal(r))
       btns += `<button class="action-btn inspect" onclick="openExtra(${r.id})">Request Extra Info</button>`;
     if (r.status === 'awaiting_safety' && u.role === 'safety')
       btns += `<button class="action-btn inspect" onclick="requestInspection(${r.id})">Request Inspection</button>`;
@@ -545,16 +549,16 @@ function confirmClarification() {
 // ── Extra information (outside-the-company requests) ────────
 function checkExtraDone(r) {
   const x = r.extra;
-  if ((!x.needDocs || x.docsDone) && (!x.needApproval || x.approvalDone)) {
+  if (x.replied && (!x.needApproval || x.approvalDone)) {
     r.status = 'awaiting_logistics'; x.completed = true;
-    addHistory(r, 'Extra information complete — back to Logistics');
+    addHistory(r, 'Extra information complete — back to Logistics for a decision');
   }
 }
 let curExtraId = null;
 function exToggle() { document.getElementById('exApprRow').style.display = document.getElementById('exAppr').checked ? '' : 'none'; }
 function openExtra(id) {
   const r = getRequests().find(x => x.id === id);
-  if (!r || r.status !== 'awaiting_logistics' || !isOutside(r) || !canActOn(u, r)) return;
+  if (!r || r.status !== 'awaiting_logistics' || isInternal(r) || !canActOn(u, r)) return;
   curExtraId = id;
   document.getElementById('exReqId').textContent = '#' + id;
   document.getElementById('exDocs').checked = false; document.getElementById('exAppr').checked = false;
@@ -569,23 +573,25 @@ function confirmExtra() {
   const needDocs = document.getElementById('exDocs').checked, needApproval = document.getElementById('exAppr').checked;
   const note = document.getElementById('exNote').value.trim();
   const fail = m => { err.textContent = '⚠️ ' + m; err.style.display = 'block'; };
-  if (!r || r.status !== 'awaiting_logistics' || !isOutside(r) || !canActOn(u, r)) return;
-  if (!needDocs && !needApproval) return fail('Choose documents, approval, or both.');
-  if (!note) return fail('Describe what is needed.');
+  if (!r || r.status !== 'awaiting_logistics' || isInternal(r) || !canActOn(u, r)) return;
+  if (!note) return fail('Describe what you need from the requester.');
   const reqs = getRequests(); const rr = reqs.find(x => x.id === curExtraId);
   rr.status = 'awaiting_extra';
   rr.extra = { by:u.username, at:Date.now(), note, needDocs, needApproval,
-    approver: needApproval ? document.getElementById('exApprover').value : null, docsDone:false, approvalDone:false };
-  addHistory(rr, 'Extra info requested: ' + [needDocs && 'documents', needApproval && 'approval from ' + rr.extra.approver].filter(Boolean).join(' + '));
-  saveRequests(reqs); toast('Request sent to ' + (needDocs ? rr.requester : '') + (needDocs && needApproval ? ' / ' : '') + (needApproval ? rr.extra.approver : ''));
+    approver: needApproval ? document.getElementById('exApprover').value : null, replied:false, approvalDone:false };
+  addHistory(rr, 'Sent back to requester for extra information' + (needDocs ? ' (documents required)' : '') + (needApproval ? ' + approval from ' + rr.extra.approver : '') + ': ' + note);
+  saveRequests(reqs); toast('Sent back to ' + rr.requester + (needApproval ? ' and ' + rr.extra.approver : ''));
   closeModal('extraModal'); afterChange();
 }
 let provId = null, provFiles = [];
 function openProvide(id) {
   const r = getRequests().find(x => x.id === id), x = r && r.extra;
-  if (!r || r.status !== 'awaiting_extra' || !x.needDocs || x.docsDone || u.username !== r.requester) return;
+  if (!r || r.status !== 'awaiting_extra' || x.replied || u.username !== r.requester) return;
   provId = id; provFiles = [];
   document.getElementById('provAsk').textContent = x.by + ' asks: ' + x.note;
+  document.getElementById('provReq').textContent = x.needDocs ? '* required' : '(optional)';
+  document.getElementById('provReq').style.color = x.needDocs ? 'var(--accent-red)' : 'var(--text-muted)';
+  document.getElementById('provNote').value = '';
   document.getElementById('provFile').value = ''; document.getElementById('provList').innerHTML = '';
   document.getElementById('provErr').style.display = 'none';
   openModal('provModal');
@@ -596,14 +602,18 @@ function provSelect(input) {
   document.getElementById('provErr').style.display = 'none';
 }
 function confirmProvide() {
-  if (!provFiles.length) { document.getElementById('provErr').style.display = 'block'; return; }
+  const err = document.getElementById('provErr'), note = document.getElementById('provNote').value.trim();
+  const fail = m => { err.textContent = '\u26A0\uFE0F ' + m; err.style.display = 'block'; };
   const reqs = getRequests(); const r = reqs.find(x => x.id === provId), x = r && r.extra;
-  if (!r || r.status !== 'awaiting_extra' || !x.needDocs || x.docsDone || u.username !== r.requester) return;
+  if (!r || r.status !== 'awaiting_extra' || x.replied || u.username !== r.requester) return;
+  if (x.needDocs && !provFiles.length) return fail('Documents were requested — attach at least one.');
+  if (!provFiles.length && !note) return fail('Write a reply or attach a document.');
   r.documents = r.documents.concat(provFiles);
-  x.docsDone = true;
-  addHistory(r, 'Provided extra documents (' + provFiles.length + ')');
+  x.replied = true; x.reply = note; x.repliedAt = Date.now();
+  if (note) r.notes = (r.notes ? r.notes + '\n' : '') + '[Reply from ' + u.username + ' to Logistics]: ' + note;
+  addHistory(r, 'Replied to extra-information request' + (provFiles.length ? ' (' + provFiles.length + ' document' + (provFiles.length > 1 ? 's' : '') + ')' : ''));
   checkExtraDone(r);
-  saveRequests(reqs); toast('Documents submitted ✓');
+  saveRequests(reqs); toast(r.status === 'awaiting_logistics' ? 'Sent back to Logistics \u2713' : 'Reply sent \u2713 — waiting for the extra approval');
   closeModal('provModal'); afterChange();
 }
 
@@ -621,15 +631,15 @@ function openView(id, fromId) {
   if (canActOn(u, r)) {
     if (r.status === 'awaiting_extra') {
       const x = r.extra || {};
-      if (x.needDocs && !x.docsDone && u.username === r.requester)
-        fb += `<button class="btn btn-primary" onclick="closeModal('viewModal');openProvide(${r.id})">Provide Documents</button>`;
+      if (!x.replied && u.username === r.requester)
+        fb += `<button class="btn btn-primary" onclick="closeModal('viewModal');openProvide(${r.id})">Respond</button>`;
       if (x.needApproval && !x.approvalDone && u.username === x.approver) {
         fb += `<button class="btn btn-danger" onclick="closeModal('viewModal');openReject(${r.id})">Reject</button>`;
         fb += `<button class="btn btn-primary" onclick="approveStep(${r.id});closeModal('viewModal')">Approve &#x2713;</button>`;
       }
     }
     if (['awaiting_manager','awaiting_safety','awaiting_logistics'].includes(r.status)) {
-      if (r.status === 'awaiting_logistics' && isOutside(r))
+      if (r.status === 'awaiting_logistics' && !isInternal(r))
         fb += `<button class="btn btn-secondary btn-inspect-request" onclick="closeModal('viewModal');openExtra(${r.id})">Request Extra Info</button>`;
       fb += `<button class="btn btn-secondary" onclick="closeModal('viewModal');openClarify(${r.id})">Clarify</button>`;
       if (r.status === 'awaiting_safety' && u.role === 'safety')

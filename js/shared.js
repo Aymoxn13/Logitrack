@@ -106,7 +106,7 @@ function canActOn(u, r) {
   if (r.status === 'inspection')         return safetyReviewer(u, r);
   if (r.status === 'awaiting_extra') {
     const x = r.extra || {};
-    if (x.needDocs && !x.docsDone && u.username === r.requester) return true;
+    if (!x.replied && u.username === r.requester) return true;               // requester always answers first
     if (x.needApproval && !x.approvalDone && u.username === x.approver) return true;
     return false;
   }
@@ -271,7 +271,7 @@ function generateSeedData() {
     { id:1011, type:'external', outside:true, direction:'in', subject:'Receive Spare Parts from Overseas Supplier', from:'Customs Warehouse (outside)', to:'Green Zone Store',
       dept:'General', requester:'User', status:'awaiting_extra', cycle:cyc('General_Manager','Safety_Officer'), created:now-2*d,
       documents:[{name:'packing-list.pdf', size:'80 KB'}], notes:'', serial:'', gate:null,
-      extra:{ by:'Logistic', at:now-1*d, note:'Please attach the customs release form and get Safety Manager sign-off.', needDocs:true, needApproval:true, approver:'Safety_Manager', docsDone:false, approvalDone:false },
+      extra:{ by:'Logistic', at:now-1*d, note:'Please attach the customs release form and get Safety Manager sign-off.', needDocs:true, needApproval:true, approver:'Safety_Manager', replied:false, approvalDone:false },
       history:[{by:'User', at:now-2*d, action:'Submitted request'},{by:'General_Manager', at:now-2*d, action:'Manager approved'},{by:'Safety_Officer', at:now-2*d, action:'Safety approved — forwarded to Logistics'},{by:'Logistic', at:now-1*d, action:'Extra info requested: documents + approval'}] },
     { id:1010, type:'internal', subject:'Move Laptop – IT Storage to Data Center B2', from:'IT Storage Room', to:'Data Center B2',
       dept:'IT', requester:'IT_Tech', status:'approved', cycle:cyc('IT_Manager','Safety_Officer'), created:now-3*d,
@@ -355,7 +355,7 @@ function extraHTML(r) {
   const st = ok => ok ? '<span style="color:var(--accent-green)">&#x2714; done</span>' : '<span style="color:var(--accent-orange)">&#x23F3; waiting</span>';
   return `<div style="margin-bottom:16px"><span style="${LBL}">Extra Information Requested by ${esc(x.by)}</span>
     <div class="gate-row" style="white-space:pre-wrap">${esc(x.note)}</div>
-    ${x.needDocs ? `<div class="gate-row">&#x1F4CE; Extra documents from ${esc(r.requester)}: ${st(x.docsDone)}</div>` : ''}
+    <div class="gate-row">&#x1F4AC; Reply${x.needDocs ? ' + documents' : ''} from ${esc(r.requester)}: ${st(x.replied)}${x.reply ? '<div style="margin-top:6px;white-space:pre-wrap;color:var(--text-primary)">' + esc(x.reply) + '</div>' : ''}</div>
     ${x.needApproval ? `<div class="gate-row">&#x270D;&#xFE0F; Extra approval from ${esc(ap ? ap.display : x.approver)}: ${st(x.approvalDone)}</div>` : ''}</div>`;
 }
 
