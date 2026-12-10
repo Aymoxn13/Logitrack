@@ -18,8 +18,9 @@ const USER_REGISTRY = {
   'Safety_Officer':      { password:'Safety_Officer',      role:'safety',       dept:'Safety',      display:'Safety Officer',        manager:'Safety_Manager' },
   'General_Manager':     { password:'General_Manager',     role:'dept_manager', dept:'General',     display:'General Manager',       manager:null,                scope:'all' },
   'User':                { password:'User',                role:'requester',    dept:'General',     display:'General User',          manager:'General_Manager' },
-  'Gate_Officer_1':      { password:'Gate_Officer_1',      role:'gate',         dept:'Security',    display:'Gate Officer 1',        manager:null },
-  'Gate_Officer_2':      { password:'Gate_Officer_2',      role:'gate',         dept:'Security',    display:'Gate Officer 2',        manager:null },
+  'Security_Manager':    { password:'Security_Manager',    role:'dept_manager', dept:'Security',    display:'Security Manager',      manager:'General_Manager',   scope:'all' },
+  'Gate_Officer_1':      { password:'Gate_Officer_1',      role:'gate',         dept:'Security',    display:'Gate Officer 1',        manager:'Security_Manager' },
+  'Gate_Officer_2':      { password:'Gate_Officer_2',      role:'gate',         dept:'Security',    display:'Gate Officer 2',        manager:'Security_Manager' },
 };
 
 function managerOf(username) { return (USER_REGISTRY[username] || {}).manager || null; }
