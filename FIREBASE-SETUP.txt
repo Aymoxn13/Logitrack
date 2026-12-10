@@ -1,0 +1,9 @@
+SHARING DATA BETWEEN DEVICES (optional, free)
+1. console.firebase.google.com -> Add project (any name, skip analytics).
+2. Build -> Firestore Database -> Create database -> pick a region -> Start in TEST MODE.
+3. Project settings (gear) -> General -> "Your apps" -> Web (</>) -> register app -> copy the firebaseConfig values.
+4. Open js/config.js on GitHub, click the pencil, replace "firebase: null," with:
+     firebase: { apiKey:"...", authDomain:"...", projectId:"...", appId:"..." },
+   Commit. Reload the site: the sidebar now says "Cloud sync on".
+NOTE: test mode lets anyone with the link read/write the database and expires after 30 days.
+Visibility rules are enforced in the page, not on the server. Fine for a demo, not for real data.

@@ -7,6 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/shared.css"/>
+  <script src="js/config.js"></script>
+  <script src="js/shared.js"></script>
   <style>
     .section-heading {
       font-family: 'Barlow Condensed', sans-serif;
@@ -262,7 +264,7 @@
         <div class="stat-tile" style="--tile-color:var(--accent-green)">
           <div class="label">Approved</div>
           <div class="value" id="stApproved">0</div>
-          <div class="sub">Ready to proceed</div>
+          <div class="sub">Waiting at the gate</div>
         </div>
         <div class="stat-tile" style="--tile-color:var(--accent-purple)">
           <div class="label">Finished</div>
@@ -338,17 +340,10 @@
   </div>
 </div>
 
-<script src="js/shared.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script>
+<script type="text/lt-app">
+if (typeof Chart === "undefined") { window.Chart = class { constructor() {} update() {} }; Chart.defaults = { font: {} }; }
 const u = requireAuth();
-// Reset stale seed data
-if (!localStorage.getItem('logi_data_v3')) {
-  localStorage.removeItem('logi_requests');
-  localStorage.removeItem('logi_requests_v3');
-  localStorage.setItem('logi_data_v3','1');
-}
-
 
 // Inject sidebar
 document.getElementById('appLayout').insertAdjacentHTML('afterbegin', renderSidebar('dashboard'));
@@ -364,6 +359,7 @@ document.getElementById('todayDate').textContent = new Date().toLocaleDateString
 }
 
 const reqs = getRequests();
+window.onRemoteChange = () => location.reload();
 
 // ── Today's breakdown ───────────────────────────────────────
 const todayStart = new Date(); todayStart.setHours(0,0,0,0);
@@ -407,30 +403,25 @@ let trendChart;
 const now = Date.now();
 
 function getDayData() {
-  const labels = ['00:00','04:00','08:00','12:00','16:00','20:00','Now'];
-  const data = labels.map(() => Math.floor(Math.random() * 5));
+  const labels = ['00-04','04-08','08-12','12-16','16-20','20-24'];
+  const data = labels.map(() => 0);
+  const t0 = new Date(); t0.setHours(0,0,0,0);
+  visibleReqs.forEach(r => { if (r.created >= t0.getTime()) data[Math.min(5, Math.floor((r.created - t0.getTime()) / 14400000))]++; });
   return { labels, data };
 }
-
 function getMonthData() {
-  const labels = [];
-  const data = [];
+  const labels = [], data = [];
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(); d.setDate(d.getDate() - i);
-    labels.push(d.toLocaleDateString('en-GB', {day:'2-digit', month:'short'}));
-    data.push(visibleReqs.filter(r => {
-      const rd = new Date(r.created); const dd = new Date();
-      dd.setDate(dd.getDate() - i);
-      return rd.toDateString() === dd.toDateString();
-    }).length || Math.floor(Math.random() * 4 + 1));
+    const dd = new Date(); dd.setDate(dd.getDate() - i);
+    labels.push(dd.toLocaleDateString('en-GB', {day:'2-digit', month:'short'}));
+    data.push(visibleReqs.filter(r => new Date(r.created).toDateString() === dd.toDateString()).length);
   }
   return { labels, data };
 }
-
 function getYearData() {
   const labels = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const curMonth = new Date().getMonth();
-  const data = labels.map((_, i) => i <= curMonth ? Math.floor(Math.random() * 20 + 5) : 0);
+  const yr = new Date().getFullYear();
+  const data = labels.map((_, m) => visibleReqs.filter(r => { const x = new Date(r.created); return x.getFullYear() === yr && x.getMonth() === m; }).length);
   return { labels, data };
 }
 
@@ -444,14 +435,14 @@ function switchPeriod(period, btn) {
 }
 
 const ctx1 = document.getElementById('trendChart').getContext('2d');
-const initData = getMonthData();
+const trendInit = getMonthData();
 trendChart = new Chart(ctx1, {
   type: 'bar',
   data: {
-    labels: initData.labels,
+    labels: trendInit.labels,
     datasets: [{
       label: 'Requests',
-      data: initData.data,
+      data: trendInit.data,
       backgroundColor: 'rgba(46,204,113,0.4)',
       borderColor: 'rgba(46,204,113,0.8)',
       borderWidth: 1,
@@ -515,7 +506,7 @@ const qas = isCoord ? [
   { icon:'🗂️', label:'Archive', sub:'Browse archived docs', href:'archive.html', color:'var(--text-secondary)' },
 ] : [
   { icon:'➕', label:'New Request', sub:'Submit a logistics request', href:'pending.html?new=1', color:'var(--accent-green)' },
-  { icon:'🕐', label:'My Requests', sub:'Track your requests', href:'pending.html', color:'var(--accent-orange)' },
+  { icon:'🕐', label:u.role==='requester'?'My Requests':'All Requests', sub:'Track requests', href:'pending.html', color:'var(--accent-orange)' },
   { icon:'✅', label:'Finished', sub:'Completed requests', href:'finished.html', color:'var(--accent-purple)' },
 ];
 
@@ -531,8 +522,8 @@ const recent = [...visibleReqs].sort((a,b) => b.created - a.created).slice(0, 6)
 document.getElementById('recentBody').innerHTML = recent.map(r =>
   `<tr>
     <td class="td-id">#${r.id}</td>
-    <td class="td-subject">${r.subject}</td>
-    <td style="font-size:12px;color:var(--text-muted)">${r.from} → ${r.to}</td>
+    <td class="td-subject">${esc(r.subject)}</td>
+    <td style="font-size:12px;color:var(--text-muted)">${esc(r.from)} → ${esc(r.to)}</td>
     <td>${statusBadge(r.status)}</td>
     <td style="font-size:12px;color:var(--text-muted)">${fmtDateShort(r.created)}</td>
   </tr>`

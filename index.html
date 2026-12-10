@@ -279,6 +279,14 @@
     }
 
     .hint-account-row span { color: var(--accent-green); font-weight: 600; }
+    @media (max-width: 720px) {
+      body { overflow:auto; align-items:flex-start; padding:16px 0; }
+      .login-wrap { flex-direction:column; min-height:0; width:94vw; }
+      .login-brand { display:none; }
+      .login-form-panel { padding:28px 20px; }
+      .btn-login { padding:16px; }
+      .field-group input { font-size:16px; }
+    }
   </style>
 </head>
 <body>
@@ -345,16 +353,23 @@
     <div class="hint-accounts">
       <p>Test Accounts</p>
       <div class="hint-account-row"><span>Logistic</span> — <em>Logistics Coordinator</em></div>
-      <div class="hint-account-row"><span>Logistics_Manager</span> — <em>Sees everything</em></div>
-      <div class="hint-account-row"><span>IT_Tech</span> — <em>Requester (mgr IT_Manager)</em></div>
-      <div class="hint-account-row"><span>Procurement_Eng</span> — <em>Requester (mgr Procurement_Manager)</em></div>
-      <div class="hint-account-row"><span>User</span> — <em>Requester (mgr General_Manager)</em></div>
-      <div class="hint-account-row"><span>Safety_Officer</span> — <em>Mgr Safety_Manager</em></div>
+      <div class="hint-account-row"><span>Logistics_Manager</span> — <em>Logistics Mgr · sees all external</em></div>
+      <div class="hint-account-row"><span>General_Manager</span> — <em>Sees all · approves managers</em></div>
+      <div class="hint-account-row"><span>Safety_Manager</span> — <em>Sees all</em></div>
+      <div class="hint-account-row"><span>IT_Manager</span> — <em>Manager</em></div>
+      <div class="hint-account-row"><span>IT_Tech</span> — <em>Requester</em></div>
+      <div class="hint-account-row"><span>Procurement_Manager</span> — <em>Manager</em></div>
+      <div class="hint-account-row"><span>Procurement_Eng</span> — <em>Requester</em></div>
+      <div class="hint-account-row"><span>Safety_Officer</span> — <em>Safety review</em></div>
+      <div class="hint-account-row"><span>User</span> — <em>Requester</em></div>
+      <div class="hint-account-row"><span>Gate_Officer_1</span> — <em>Gate · confirm only</em></div>
+      <div class="hint-account-row"><span>Gate_Officer_2</span> — <em>Gate · confirm only</em></div>
       <div style="font-size:10px;color:var(--text-muted);margin-top:6px">Password = Username for all accounts</div>
     </div>
   </div>
 </div>
 
+<script src="js/config.js"></script>
 <script src="js/shared.js"></script>
 <script>
   const USERS = USER_REGISTRY;
@@ -370,7 +385,7 @@
       sessionStorage.setItem('logi_role', USERS[u].role);
       sessionStorage.setItem('logi_dept', USERS[u].dept);
       sessionStorage.setItem('logi_display', USERS[u].display);
-      window.location.href = 'dashboard.html';
+      window.location.href = USERS[u].role === 'gate' ? 'gate.html' : 'dashboard.html';
     } else {
       err.classList.add('show');
     }

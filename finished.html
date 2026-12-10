@@ -7,6 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/shared.css"/>
+  <script src="js/config.js"></script>
+  <script src="js/shared.js"></script>
   <style>
     .action-btn {
       padding: 5px 12px;
@@ -90,124 +92,60 @@
   </div>
 </div>
 
-<!-- View Modal -->
-<div class="modal-backdrop" id="viewModal">
-  <div class="modal" style="width:640px">
-    <div class="modal-header">
-      <div class="modal-title" id="vmTitle">Request Details</div>
-      <button class="modal-close" onclick="closeModal('viewModal')">✕</button>
-    </div>
-    <div class="modal-body" id="vmBody"></div>
-    <div class="modal-footer" id="vmFooter"></div>
-  </div>
-</div>
-
-<script src="js/shared.js"></script>
-<script>
+<script type="text/lt-app">
 const u = requireAuth();
-// Reset stale seed data
-if (!localStorage.getItem('logi_data_v3')) {
-  localStorage.removeItem('logi_requests');
-  localStorage.removeItem('logi_requests_v3');
-  localStorage.setItem('logi_data_v3','1');
-}
-
 document.getElementById('appLayout').insertAdjacentHTML('afterbegin', renderSidebar('finished'));
 setNavActive('finished');
 refreshBadges();
+window.onRemoteChange = () => { updateStats(); renderTable(); };
 
 const isCoord = u.role === 'coordinator';
+const completedAt = r => Math.max(r.created, ...Object.values(r.gate || {}).map(c => c ? c.at : 0));
 
 function updateStats() {
-  const reqs = getRequests();
-  const finished = getRequests().filter(r => r.status === 'finished').filter(r => canSee(u, r));
-  const archived = getRequests().filter(r => r.status === 'archived').filter(r => canSee(u, r));
+  const finished = getRequests().filter(r => r.status === 'finished' && canSee(u, r));
+  const archived = getRequests().filter(r => r.status === 'archived' && canSee(u, r));
   document.getElementById('stFinished').textContent = finished.length;
-  document.getElementById('stDocs').textContent = finished.reduce((s,r) => s + r.documents.length, 0);
+  document.getElementById('stDocs').textContent = finished.reduce((s, r) => s + r.documents.length, 0);
   document.getElementById('stArchived').textContent = archived.length;
 }
 
 function renderTable() {
   const search = document.getElementById('searchInput').value.toLowerCase();
-  let reqs = getRequests().filter(r => r.status === 'finished').filter(r => canSee(u, r));
-  if (search) reqs = reqs.filter(r =>
-    r.subject.toLowerCase().includes(search) ||
-    r.requester.toLowerCase().includes(search)
-  );
-  reqs.sort((a,b) => b.created - a.created);
-
-  document.getElementById('countLabel').textContent = `${reqs.length} request${reqs.length!==1?'s':''}`;
-
+  let reqs = getRequests().filter(r => r.status === 'finished' && canSee(u, r));
+  if (search) reqs = reqs.filter(r => r.subject.toLowerCase().includes(search) || r.requester.toLowerCase().includes(search) || (r.serial || '').toLowerCase().includes(search));
+  reqs.sort((a, b) => completedAt(b) - completedAt(a));
+  document.getElementById('countLabel').textContent = `${reqs.length} request${reqs.length !== 1 ? 's' : ''}`;
   if (!reqs.length) {
-    document.getElementById('tableBody').innerHTML = `
-      <tr><td colspan="7">
-        <div class="empty-state"><div class="es-icon">📭</div><p>No finished requests yet</p></div>
-      </td></tr>`;
+    document.getElementById('tableBody').innerHTML = `<tr><td colspan="7"><div class="empty-state"><div class="es-icon">&#x1F4ED;</div><p>No finished requests yet</p></div></td></tr>`;
     return;
   }
-
   document.getElementById('tableBody').innerHTML = reqs.map(r => `
     <tr>
       <td class="td-id">#${r.id}</td>
-      <td class="td-subject">${r.subject}</td>
-      <td style="font-size:12px;color:var(--text-muted)">${r.from} → ${r.to}</td>
-      <td class="td-requester">${r.requester}</td>
-      <td>
-        ${r.documents.length
-          ? r.documents.map(d => `<span class="doc-chip">📄 ${d.name}</span>`).join(' ')
-          : '<span style="color:var(--text-muted);font-size:12px">No docs</span>'}
-      </td>
-      <td style="font-size:12px;color:var(--text-muted);white-space:nowrap">${fmtDateShort(r.created)}</td>
-      <td>
-        <div style="display:flex;gap:6px">
-          <button class="action-btn view" onclick="openView(${r.id})">View</button>
-          ${isCoord ? `<button class="action-btn archive" onclick="archiveRequest(${r.id})">Archive 🗂️</button>` : ''}
-        </div>
-      </td>
-    </tr>
-  `).join('');
+      <td class="td-subject">${esc(r.subject)}${r.parentId ? ' &#x1F517;' : ''}</td>
+      <td style="font-size:12px;color:var(--text-muted)">${esc(r.from)} &#x2192; ${esc(r.to)}</td>
+      <td class="td-requester">${esc(r.requester)}</td>
+      <td>${r.documents.length ? r.documents.map(d => `<span class="doc-chip">&#x1F4C4; ${esc(d.name)}</span>`).join(' ') : '<span style="color:var(--text-muted);font-size:12px">No docs</span>'}</td>
+      <td style="font-size:12px;color:var(--text-muted);white-space:nowrap">${fmtDate(completedAt(r))}</td>
+      <td><div style="display:flex;gap:6px">
+        <button class="action-btn view" onclick="openView(${r.id})">View</button>
+        ${isCoord ? `<button class="action-btn archive" onclick="archiveRequest(${r.id})">Archive &#x1F5C2;&#xFE0F;</button>` : ''}
+      </div></td>
+    </tr>`).join('');
 }
 
 function archiveRequest(id) {
+  if (!isCoord) return;
   const reqs = getRequests();
   const r = reqs.find(x => x.id === id);
+  if (!r || r.status !== 'finished' || !canSee(u, r)) return;
   r.status = 'archived';
+  (r.history = r.history || []).push({ by:u.username, at:Date.now(), action:'Moved to archive' });
   saveRequests(reqs);
   toast('Request #' + id + ' moved to archive');
   renderTable(); updateStats(); refreshBadges();
 }
-
-function openView(id) {
-  const r = getRequests().find(x => x.id === id);
-  document.getElementById('vmTitle').textContent = 'Request #' + r.id;
-  document.getElementById('vmBody').innerHTML = `
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:16px">
-      <div><label style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;display:block;margin-bottom:4px">Subject</label><span style="font-size:13px">${r.subject}</span></div>
-      <div><label style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;display:block;margin-bottom:4px">Status</label>${statusBadge(r.status)}</div>
-      <div><label style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;display:block;margin-bottom:4px">From</label><span style="font-size:13px">${r.from}</span></div>
-      <div><label style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;display:block;margin-bottom:4px">To</label><span style="font-size:13px">${r.to}</span></div>
-      <div><label style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;display:block;margin-bottom:4px">Requester</label><span style="font-size:13px">${r.requester}</span></div>
-      <div><label style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;display:block;margin-bottom:4px">Created</label><span style="font-size:13px">${fmtDate(r.created)}</span></div>
-      <div style="grid-column:1/-1"><label style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;display:block;margin-bottom:4px">Notes</label><span style="font-size:13px">${r.notes || '—'}</span></div>
-    </div>
-    ${r.documents.length ? `
-      <div style="font-size:10px;color:var(--text-muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:10px">Documents</div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px">
-        ${r.documents.map(d => `<span class="doc-chip">📄 ${d.name} <small style="color:var(--text-muted)">${d.size}</small></span>`).join('')}
-      </div>` : '<p style="color:var(--text-muted);font-size:13px">No documents attached.</p>'}
-  `;
-  document.getElementById('vmFooter').innerHTML = `
-    <button class="btn btn-secondary" onclick="closeModal('viewModal')">Close</button>
-    ${isCoord ? `<button class="btn btn-secondary" onclick="archiveRequest(${r.id});closeModal('viewModal')">Move to Archive</button>` : ''}
-  `;
-  openModal('viewModal');
-}
-
-function openModal(id)  { document.getElementById(id).classList.add('open'); }
-function closeModal(id) { document.getElementById(id).classList.remove('open'); }
-document.querySelectorAll('.modal-backdrop').forEach(m => {
-  m.addEventListener('click', e => { if (e.target === m) m.classList.remove('open'); });
-});
 
 updateStats();
 renderTable();

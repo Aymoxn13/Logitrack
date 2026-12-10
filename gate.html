@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>LogiTrack — Gate</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/shared.css"/>
+  <script src="js/config.js"></script>
+  <script src="js/shared.js"></script>
+  <style>
+    .sec-title { font-family:'Barlow Condensed',sans-serif; font-size:13px; letter-spacing:3px; text-transform:uppercase; color:var(--text-muted); margin:6px 0 14px; }
+    .photo-preview { margin-top:10px; max-width:100%; max-height:260px; border-radius:4px; border:1px solid var(--border); display:none; }
+    .gc-steps { display:flex; gap:8px; flex-wrap:wrap; }
+    .gc-step { font-size:11px; padding:3px 8px; border-radius:2px; border:1px solid var(--border); color:var(--text-muted); text-transform:uppercase; letter-spacing:1px; }
+    .gc-step.done { color:var(--accent-green); border-color:rgba(46,204,113,0.3); background:var(--accent-green-bg); }
+    .gc-step.next { color:var(--accent-orange); border-color:rgba(243,156,18,0.4); background:var(--accent-orange-bg); }
+  </style>
+</head>
+<body>
+<div class="app-layout" id="appLayout">
+  <div class="main">
+    <div class="topbar">
+      <div>
+        <div class="topbar-title">Gate Confirmations</div>
+        <div class="topbar-breadcrumb">Confirm items physically passing the gate</div>
+      </div>
+    </div>
+    <div class="page-content">
+      <div class="stat-grid">
+        <div class="stat-tile" style="--tile-color:var(--accent-orange)"><div class="label">Waiting for you</div><div class="value" id="stMine">0</div><div class="sub">Ready to confirm</div></div>
+        <div class="stat-tile" style="--tile-color:var(--accent-blue)"><div class="label">Waiting for other gate</div><div class="value" id="stOther">0</div><div class="sub">Needs another officer</div></div>
+        <div class="stat-tile" style="--tile-color:var(--accent-green)"><div class="label">Confirmed by me</div><div class="value" id="stDone">0</div><div class="sub">All time</div></div>
+      </div>
+
+      <div class="sec-title">Ready to confirm</div>
+      <div class="gate-grid" id="gridMine"></div>
+
+      <div class="sec-title">Waiting for the other gate officer</div>
+      <div class="gate-grid" id="gridOther"></div>
+
+      <div class="sec-title">My recent confirmations</div>
+      <div class="gate-grid" id="gridDone"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="confirmModal">
+  <div class="modal" style="width:520px">
+    <div class="modal-header">
+      <div class="modal-title" id="cmTitle">Confirm</div>
+      <button class="modal-close" onclick="closeConfirm()">&#x2715;</button>
+    </div>
+    <div class="modal-body">
+      <div id="cmInfo" style="font-size:13px;color:var(--text-secondary);line-height:1.7;margin-bottom:16px"></div>
+      <div class="form-row">
+        <label>Photo of the item <span style="color:var(--accent-red)">* required</span></label>
+        <input type="file" id="cmPhoto" accept="image/*" onchange="photoChosen(this)"/>
+        <img id="cmPreview" class="photo-preview" alt="preview"/>
+        <div id="cmErr" style="display:none;margin-top:6px;font-size:12px;color:var(--accent-red)">&#x26A0;&#xFE0F; A photo is required to confirm.</div>
+        <div id="cmHint" style="margin-top:8px;font-size:11px;color:var(--text-muted)"></div>
+      </div>
+      <div style="font-size:12px;color:var(--text-muted)">The time of confirmation is recorded automatically.</div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeConfirm()">Cancel</button>
+      <button class="btn btn-primary" id="cmBtn" onclick="submitConfirm()">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script type="text/lt-app">
+const u = requireAuth();
+document.getElementById('appLayout').insertAdjacentHTML('afterbegin', renderSidebar('gate'));
+setNavActive('gate');
+refreshBadges();
+window.onRemoteChange = () => { render(); refreshBadges(); };
+
+const KIND = { exit:'EXIT', entry:'ENTRY' };
+
+function myConfirmedKinds(r) {
+  return Object.entries(r.gate || {}).filter(([k, c]) => c && c.by === u.username).map(([k]) => k);
+}
+
+function card(r, mode) {
+  const act = gateAction(u, r);
+  const g = r.gate || {};
+  const steps = requiredGates(r).map(k => {
+    const c = g[k];
+    const cls = c ? 'done' : (act === k ? 'next' : '');
+    return `<span class="gc-step ${cls}">${KIND[k]} ${c ? '&#x2714; ' + esc(c.by) : '&#x23F3;'}</span>`;
+  }).join('');
+  return `<div class="gate-card">
+    <div class="gc-id">#${r.id} · ${typeLabel(r)}</div>
+    <div class="gc-subject">${esc(r.subject)}</div>
+    <div class="gc-meta">${esc(r.from)} &#x2192; ${esc(r.to)}<br>Requester: ${esc(r.requester)}${r.serial ? '<br>Serial: <b>' + esc(r.serial) + '</b>' : ''}</div>
+    <div class="gc-steps">${steps}</div>
+    ${mode === 'mine' ? `<button class="btn btn-primary" onclick="openConfirm(${r.id})">&#x1F4F7; Confirm ${KIND[act]}</button>` : ''}
+    <button class="btn btn-secondary" style="padding:8px" onclick="openView(${r.id})">Details</button>
+  </div>`;
+}
+
+function render() {
+  const all = getRequests().filter(r => canSee(u, r));
+  const mine  = all.filter(r => gateAction(u, r));
+  const other = all.filter(r => r.status === 'approved' && !gateAction(u, r) && myConfirmedKinds(r).length);
+  const done  = all.filter(r => myConfirmedKinds(r).length)
+                   .sort((a, b) => Math.max(...Object.values(b.gate).map(c => c.at)) - Math.max(...Object.values(a.gate).map(c => c.at))).slice(0, 20);
+  document.getElementById('stMine').textContent = mine.length;
+  document.getElementById('stOther').textContent = other.length;
+  document.getElementById('stDone').textContent = getRequests().filter(r => myConfirmedKinds(r).length).length;
+  const empty = t => `<div class="empty-state" style="grid-column:1/-1;padding:24px"><p>${t}</p></div>`;
+  document.getElementById('gridMine').innerHTML  = mine.length  ? mine.map(r => card(r, 'mine')).join('')  : empty('Nothing waiting for you');
+  document.getElementById('gridOther').innerHTML = other.length ? other.map(r => card(r, 'other')).join('') : empty('Nothing waiting on another officer');
+  document.getElementById('gridDone').innerHTML  = done.length  ? done.map(r => card(r, 'done')).join('')   : empty('No confirmations yet');
+}
+
+// ── Confirmation with mandatory photo ────────────────────────
+let curId = null, curPhoto = null;
+document.getElementById('cmHint').textContent = CAMERA_ONLY
+  ? 'Photos must be taken with the phone camera.'
+  : 'Demo mode: you can take a photo or choose an image file.';
+if (CAMERA_ONLY) document.getElementById('cmPhoto').setAttribute('capture', 'environment');
+
+function openConfirm(id) {
+  const r = getRequests().find(x => x.id === id);
+  const act = r && gateAction(u, r);
+  if (!act) { toast('This request cannot be confirmed by you', 'error'); render(); return; }
+  curId = id; curPhoto = null;
+  document.getElementById('cmTitle').textContent = 'Confirm ' + KIND[act] + ' — #' + id;
+  document.getElementById('cmInfo').innerHTML = `<b>${esc(r.subject)}</b><br>${esc(r.from)} &#x2192; ${esc(r.to)}${r.serial ? '<br>Serial: ' + esc(r.serial) : ''}`;
+  document.getElementById('cmPhoto').value = '';
+  document.getElementById('cmPreview').style.display = 'none';
+  document.getElementById('cmErr').style.display = 'none';
+  document.getElementById('cmBtn').disabled = false;
+  document.getElementById('confirmModal').classList.add('open');
+}
+function closeConfirm() { document.getElementById('confirmModal').classList.remove('open'); }
+async function photoChosen(input) {
+  const f = input.files[0];
+  curPhoto = null;
+  if (!f) return;
+  if (!/^image\//.test(f.type)) { toast('Only image files are accepted', 'error'); input.value = ''; return; }
+  try {
+    curPhoto = await compressImage(f);
+    const p = document.getElementById('cmPreview'); p.src = curPhoto; p.style.display = 'block';
+    document.getElementById('cmErr').style.display = 'none';
+  } catch { toast('Could not read that image', 'error'); input.value = ''; }
+}
+function submitConfirm() {
+  if (!curPhoto) { document.getElementById('cmErr').style.display = 'block'; return; }
+  const reqs = getRequests();
+  const r = reqs.find(x => x.id === curId);
+  const act = r && gateAction(u, r);                       // re-check rules at the moment of confirming
+  if (!act) { toast('This request can no longer be confirmed by you', 'error'); closeConfirm(); render(); return; }
+  document.getElementById('cmBtn').disabled = true;
+  const at = Date.now();
+  r.gate = r.gate || {};
+  r.gate[act] = { by:u.username, at, photo:curPhoto };
+  r.history = r.history || [];
+  if (gatePending(r).length === 0) {
+    r.status = 'finished';
+    r.history.push({ by:u.username, at, action:KIND[act] + ' confirmed at gate — movement completed' });
+    toast('Confirmed — movement completed ✓');
+  } else {
+    r.history.push({ by:u.username, at, action:KIND[act] + ' confirmed at gate — waiting for the other gate' });
+    toast(KIND[act] + ' confirmed ✓ — waiting for the other gate');
+  }
+  saveRequests(reqs);
+  closeConfirm(); render(); refreshBadges();
+}
+document.getElementById('confirmModal').addEventListener('click', e => { if (e.target.id === 'confirmModal') closeConfirm(); });
+
+render();
+</script>
+</body>
+</html>

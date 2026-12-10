@@ -7,6 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700&family=Barlow:wght@300;400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/shared.css"/>
+  <script src="js/config.js"></script>
+  <script src="js/shared.js"></script>
   <style>
     .archive-grid {
       display: grid;
@@ -237,15 +239,9 @@
   </div>
 </div>
 
-<script src="js/shared.js"></script>
-<script>
+<script type="text/lt-app">
 const u = requireAuth();
-// Reset stale seed data
-if (!localStorage.getItem('logi_data_v3')) {
-  localStorage.removeItem('logi_requests');
-  localStorage.removeItem('logi_requests_v3');
-  localStorage.setItem('logi_data_v3','1');
-}
+window.onRemoteChange = () => { updateStats(); renderArchive(); };
 
 document.getElementById('appLayout').insertAdjacentHTML('afterbegin', renderSidebar('archive'));
 setNavActive('archive');
@@ -273,7 +269,8 @@ function renderArchive() {
   let reqs = getRequests().filter(r => r.status === 'archived').filter(r => canSee(u, r));
   if (search) reqs = reqs.filter(r =>
     r.subject.toLowerCase().includes(search) ||
-    r.requester.toLowerCase().includes(search)
+    r.requester.toLowerCase().includes(search) ||
+    (r.serial || '').toLowerCase().includes(search)
   );
   reqs.sort((a,b) => b.created - a.created);
 
@@ -295,13 +292,13 @@ function renderArchive() {
         <div class="ac-icon">📦</div>
         <div>
           <div class="ac-id">#${r.id}</div>
-          <div class="ac-subject">${r.subject}</div>
+          <div class="ac-subject">${esc(r.subject)}</div>
         </div>
       </div>
       <div class="ac-meta">
-        <div class="ac-meta-row"><span class="key">From</span><span class="val">${r.from}</span></div>
-        <div class="ac-meta-row"><span class="key">To</span><span class="val">${r.to}</span></div>
-        <div class="ac-meta-row"><span class="key">Requester</span><span class="val">${r.requester}</span></div>
+        <div class="ac-meta-row"><span class="key">From</span><span class="val">${esc(r.from)}</span></div>
+        <div class="ac-meta-row"><span class="key">To</span><span class="val">${esc(r.to)}</span></div>
+        <div class="ac-meta-row"><span class="key">Requester</span><span class="val">${esc(r.requester)}</span></div>
         <div class="ac-meta-row"><span class="key">Date</span><span class="val">${fmtDateShort(r.created)}</span></div>
       </div>
       <div class="ac-docs">
@@ -310,17 +307,16 @@ function renderArchive() {
           ? r.documents.map(d => `
             <div class="doc-item">
               <span class="doc-icon">${getDocIcon(d.name)}</span>
-              <span class="doc-name">${d.name}</span>
-              <span class="doc-size">${d.size}</span>
+              <span class="doc-name">${esc(d.name)}</span>
+              <span class="doc-size">${esc(d.size)}</span>
               <span class="doc-dl" title="Download">⬇</span>
             </div>`).join('')
           : `<div class="no-docs-msg">No documents attached</div>`}
       </div>
-      ${isCoord ? `
       <div class="ac-footer">
-        <span style="font-size:11px;color:var(--text-muted)">${statusBadge('archived')}</span>
-        <button class="action-btn restore" onclick="restoreRequest(${r.id})">Restore</button>
-      </div>` : `<div class="ac-footer"><span>${statusBadge('archived')}</span></div>`}
+        <span>${statusBadge('archived')}</span>
+        <span style="display:flex;gap:6px"><button class="action-btn" onclick="openView(${r.id})">View</button>${isCoord ? `<button class="action-btn restore" onclick="restoreRequest(${r.id})">Restore</button>` : ''}</span>
+      </div>
     </div>
   `).join('');
 
@@ -328,9 +324,9 @@ function renderArchive() {
   document.getElementById('listBody').innerHTML = reqs.map(r => `
     <tr>
       <td class="td-id">#${r.id}</td>
-      <td class="td-subject">${r.subject}</td>
-      <td style="font-size:12px;color:var(--text-muted)">${r.from} → ${r.to}</td>
-      <td class="td-requester">${r.requester}</td>
+      <td class="td-subject">${esc(r.subject)}</td>
+      <td style="font-size:12px;color:var(--text-muted)">${esc(r.from)} → ${esc(r.to)}</td>
+      <td class="td-requester">${esc(r.requester)}</td>
       <td>
         ${r.documents.length
           ? `<span style="font-size:12px;color:var(--text-secondary)">📎 ${r.documents.length} file${r.documents.length!==1?'s':''}</span>`
@@ -338,6 +334,7 @@ function renderArchive() {
       </td>
       <td style="font-size:12px;color:var(--text-muted);white-space:nowrap">${fmtDateShort(r.created)}</td>
       <td>
+        <button class="action-btn" onclick="openView(${r.id})">View</button>
         ${isCoord ? `<button class="action-btn restore" onclick="restoreRequest(${r.id})">Restore</button>` : ''}
       </td>
     </tr>
@@ -355,6 +352,7 @@ function getDocIcon(name) {
 function restoreRequest(id) {
   const reqs = getRequests();
   const r = reqs.find(x => x.id === id);
+  if (!isCoord || !r || !canSee(u, r)) return;
   r.status = 'finished';
   saveRequests(reqs);
   toast('Request #' + id + ' restored to Finished');
