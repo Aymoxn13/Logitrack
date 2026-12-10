@@ -304,12 +304,12 @@ function renderArchive() {
       <div class="ac-docs">
         <div class="ac-docs-label">📎 Documents (${r.documents.length})</div>
         ${r.documents.length
-          ? r.documents.map(d => `
-            <div class="doc-item">
+          ? r.documents.map((d, i) => `
+            <div class="doc-item" onclick="openAttachment(${r.id}, ${i})" title="${d.data ? 'Open inside LogiTrack' : 'No file content stored for this older attachment'}">
               <span class="doc-icon">${getDocIcon(d.name)}</span>
               <span class="doc-name">${esc(d.name)}</span>
               <span class="doc-size">${esc(d.size)}</span>
-              <span class="doc-dl" title="Download">⬇</span>
+              <span class="doc-dl" title="Open">${d.data ? '👁' : '—'}</span>
             </div>`).join('')
           : `<div class="no-docs-msg">No documents attached</div>`}
       </div>
@@ -329,7 +329,7 @@ function renderArchive() {
       <td class="td-requester">${esc(r.requester)}</td>
       <td>
         ${r.documents.length
-          ? `<span style="font-size:12px;color:var(--text-secondary)">📎 ${r.documents.length} file${r.documents.length!==1?'s':''}</span>`
+          ? `<span style="font-size:12px;color:var(--text-secondary);cursor:pointer" onclick="openAttachment(${r.id}, 0)" title="Open the first attachment">📎 ${r.documents.length} file${r.documents.length!==1?'s':''}</span>`
           : '<span style="color:var(--text-muted);font-size:12px">None</span>'}
       </td>
       <td style="font-size:12px;color:var(--text-muted);white-space:nowrap">${fmtDateShort(r.created)}</td>
