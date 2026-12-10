@@ -893,3 +893,7 @@ body {
   .data-table td > div { justify-content:flex-end; }
   .archive-grid { grid-template-columns:1fr !important; }
 }
+
+.chk-group { display:flex; gap:22px; flex-wrap:wrap; }
+.form-row label.chk, label.chk { display:inline-flex; align-items:center; gap:10px; font-size:14px; letter-spacing:0; text-transform:none; color:var(--text-primary); margin:0; cursor:pointer; }
+.form-row .chk input[type=checkbox], .chk input[type=checkbox] { width:20px; height:20px; padding:0; accent-color:var(--accent-green); flex-shrink:0; cursor:pointer; }

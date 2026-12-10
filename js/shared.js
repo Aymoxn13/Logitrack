@@ -29,9 +29,17 @@ function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 function isInternal(r) { return r.type === 'internal'; }
+// External requests are inside the company by default; "outside" = leaves / arrives from outside the company
+function isOutside(r) { return r.type === 'external' && (r.outside !== undefined ? !!r.outside : !!r.direction); }
 function typeLabel(r) {
   if (isInternal(r)) return 'Internal';
-  return 'External · ' + (r.direction === 'in' ? 'Coming in' : 'Leaving company');
+  if (!isOutside(r)) return 'External';
+  return 'External · Outside company · ' + (r.direction === 'in' ? 'Coming in' : 'Leaving');
+}
+function typeChip(r) {
+  if (isInternal(r)) return 'Internal';
+  if (!isOutside(r)) return 'External';
+  return r.direction === 'in' ? 'Outside · In' : 'Outside · Out';
 }
 
 // ── Auth ─────────────────────────────────────────────────────
@@ -58,11 +66,11 @@ function canLinkFrom(u, r) {
 }
 
 // ── Gate confirmation rules ──────────────────────────────────
-// Internal: exit gate then entry gate, by two DIFFERENT officers.
-// External leaving company: exit only.  External coming in: entry only.
+// Inside the company (internal or external): exit gate then entry gate, by two DIFFERENT officers.
+// Outside the company, leaving: exit only.  Coming in: entry only.
 function requiredGates(r) {
-  if (isInternal(r)) return ['exit','entry'];
-  return r.direction === 'in' ? ['entry'] : ['exit'];
+  if (!isOutside(r)) return ['exit','entry'];          // moves inside the company: two gates
+  return r.direction === 'in' ? ['entry'] : ['exit'];  // outside the company: only the gate it uses
 }
 function gatePending(r) {
   const g = r.gate || {};
@@ -96,6 +104,12 @@ function canActOn(u, r) {
   if (r.status === 'awaiting_safety')    return safetyReviewer(u, r);
   if (r.status === 'awaiting_logistics') return !isInternal(r) && logisticsReviewer(u, r);
   if (r.status === 'inspection')         return safetyReviewer(u, r);
+  if (r.status === 'awaiting_extra') {
+    const x = r.extra || {};
+    if (x.needDocs && !x.docsDone && u.username === r.requester) return true;
+    if (x.needApproval && !x.approvalDone && u.username === x.approver) return true;
+    return false;
+  }
   return false;
 }
 
@@ -114,6 +128,7 @@ function canSee(u, r) {
   const full     = reg.scope === 'all' || extScope;
   const isOwner  = r.requester === u.username;
   const isMgr    = managerOf(r.requester) === u.username;
+  const isExtraApprover = !!(r.extra && r.extra.approver === u.username);
 
   if (reg.role === 'gate') {
     if (r.status === 'rejected') return false;
@@ -121,13 +136,14 @@ function canSee(u, r) {
     return Object.values(r.gate || {}).some(c => c && c.by === u.username);
   }
   if (r.status === 'rejected') return extScope || isOwner || isMgr;
-  if (full || isOwner || isMgr) return true;
+  if (full || isOwner || isMgr || isExtraApprover) return true;
   if (reg.role === 'safety') return !!(r.cycle && r.cycle.manager);
   return false;
 }
 
 // ── Data layer: Firebase Firestore (shared) or localStorage (demo) ──
 let MODE = 'local';
+let CLOUD_ERROR = '';
 let _cache = [];
 let _remote = {};
 let _db = null;
@@ -183,6 +199,7 @@ async function initData() {
       return;
     } catch (e) {
       console.error(e);
+      CLOUD_ERROR = (e && (e.code || e.message)) || 'unknown error';
       MODE = 'local';
     }
   }
@@ -221,20 +238,20 @@ function generateSeedData() {
       dept:'IT', requester:'IT_Tech', status:'awaiting_safety', cycle:cyc('IT_Manager'), created:now-5*d,
       documents:[{name:'lab-transfer.pdf', size:'95 KB'}], notes:'', serial:'', gate:null,
       history:[{by:'IT_Tech', at:now-5*d, action:'Submitted request'},{by:'IT_Manager', at:now-1*d, action:'Manager approved'}] },
-    { id:1003, type:'external', direction:'out', subject:'Deliver Procurement Supplies to Supplier', from:'Procurement Store', to:'Supplier Warehouse (outside)',
+    { id:1003, type:'external', outside:true, direction:'out', subject:'Deliver Procurement Supplies to Supplier', from:'Procurement Store', to:'Supplier Warehouse (outside)',
       dept:'Procurement', requester:'Procurement_Eng', status:'awaiting_logistics', cycle:cyc('Procurement_Manager','Safety_Officer'), created:now-10*d,
       documents:[{name:'procurement-list.pdf', size:'180 KB'}], notes:'', serial:'', gate:null,
       history:[{by:'Procurement_Eng', at:now-10*d, action:'Submitted request'},{by:'Procurement_Manager', at:now-8*d, action:'Manager approved'},{by:'Safety_Officer', at:now-3*d, action:'Safety approved'}] },
-    { id:1004, type:'external', direction:'out', subject:'Send Office Chairs to Branch Office', from:'Storage Unit 4', to:'Branch Office (outside)',
+    { id:1004, type:'external', outside:true, direction:'out', subject:'Send Office Chairs to Branch Office', from:'Storage Unit 4', to:'Branch Office (outside)',
       dept:'General', requester:'User', status:'approved', cycle:cyc('General_Manager','Safety_Officer','Logistic'), created:now-20*d,
       documents:[{name:'move-request-form.pdf', size:'60 KB'}], notes:'Fully approved, waiting at the gate.', serial:'', gate:null,
       history:[{by:'User', at:now-20*d, action:'Submitted request'},{by:'General_Manager', at:now-18*d, action:'Manager approved'},{by:'Safety_Officer', at:now-16*d, action:'Safety approved'},{by:'Logistic', at:now-14*d, action:'Logistics approved'}] },
-    { id:1005, type:'external', direction:'out', subject:'Archive 2024 Procurement Records', from:'Procurement Office', to:'Document Archive (outside)',
+    { id:1005, type:'external', outside:true, direction:'out', subject:'Archive 2024 Procurement Records', from:'Procurement Office', to:'Document Archive (outside)',
       dept:'Procurement', requester:'Procurement_Eng', status:'finished', cycle:cyc('Procurement_Manager','Safety_Officer','Logistic'), created:now-40*d,
       documents:[{name:'archive-2024.pdf', size:'340 KB'}], notes:'Completed.', serial:'',
       gate:{ exit:{ by:'Gate_Officer_1', at:now-28*d, photo:null } },
       history:[{by:'Procurement_Eng', at:now-40*d, action:'Submitted request'},{by:'Gate_Officer_1', at:now-28*d, action:'Exit confirmed at gate — movement completed'}] },
-    { id:1006, type:'external', direction:'out', subject:'Move Spare Pumps – Rejected Sample', from:'Procurement Store', to:'Warehouse A',
+    { id:1006, type:'external', outside:true, direction:'out', subject:'Move Spare Pumps – Rejected Sample', from:'Procurement Store', to:'Warehouse A',
       dept:'Procurement', requester:'Procurement_Eng', status:'rejected', cycle:cyc(), created:now-4*d,
       documents:[{name:'pumps.pdf', size:'50 KB'}], notes:'[Rejected by Procurement_Manager]: Incomplete documentation',
       rejectionReason:'Incomplete documentation', rejectedBy:'Procurement_Manager', serial:'', gate:null,
@@ -243,7 +260,7 @@ function generateSeedData() {
       dept:'Safety', requester:'Safety_Officer', status:'awaiting_manager', cycle:cyc(), created:now-1*d,
       documents:[{name:'extinguishers.pdf', size:'40 KB'}], notes:'', serial:'', gate:null,
       history:[{by:'Safety_Officer', at:now-1*d, action:'Submitted request'}] },
-    { id:1008, type:'external', direction:'out', subject:'Ship Pallets to Cairo Depot', from:'Warehouse A', to:'Cairo Depot (outside)',
+    { id:1008, type:'external', outside:true, direction:'out', subject:'Ship Pallets to Cairo Depot', from:'Warehouse A', to:'Cairo Depot (outside)',
       dept:'Logistics', requester:'Logistic', status:'awaiting_manager', cycle:cyc(), created:now-1*d,
       documents:[{name:'pallets.pdf', size:'70 KB'}], notes:'', serial:'', gate:null,
       history:[{by:'Logistic', at:now-1*d, action:'Submitted request'}] },
@@ -251,6 +268,11 @@ function generateSeedData() {
       dept:'Procurement', requester:'Procurement_Eng', status:'awaiting_manager', cycle:cyc(), created:now-1*d,
       documents:[{name:'return-note.pdf', size:'30 KB'}], notes:'', serial:'', gate:null,
       history:[{by:'Procurement_Eng', at:now-1*d, action:'Submitted request (linked to #1005)'}] },
+    { id:1011, type:'external', outside:true, direction:'in', subject:'Receive Spare Parts from Overseas Supplier', from:'Customs Warehouse (outside)', to:'Green Zone Store',
+      dept:'General', requester:'User', status:'awaiting_extra', cycle:cyc('General_Manager','Safety_Officer'), created:now-2*d,
+      documents:[{name:'packing-list.pdf', size:'80 KB'}], notes:'', serial:'', gate:null,
+      extra:{ by:'Logistic', at:now-1*d, note:'Please attach the customs release form and get Safety Manager sign-off.', needDocs:true, needApproval:true, approver:'Safety_Manager', docsDone:false, approvalDone:false },
+      history:[{by:'User', at:now-2*d, action:'Submitted request'},{by:'General_Manager', at:now-2*d, action:'Manager approved'},{by:'Safety_Officer', at:now-2*d, action:'Safety approved — forwarded to Logistics'},{by:'Logistic', at:now-1*d, action:'Extra info requested: documents + approval'}] },
     { id:1010, type:'internal', subject:'Move Laptop – IT Storage to Data Center B2', from:'IT Storage Room', to:'Data Center B2',
       dept:'IT', requester:'IT_Tech', status:'approved', cycle:cyc('IT_Manager','Safety_Officer'), created:now-3*d,
       documents:[{name:'laptop-form.pdf', size:'25 KB'}], notes:'', serial:'SN-48213', gate:null,
@@ -264,6 +286,7 @@ function statusLabel(status, viewerRole) {
     'awaiting_manager':   { requester:'Pending Approval' },
     'awaiting_safety':    { requester:'Pending Safety Review' },
     'awaiting_logistics': { requester:'Pending Logistics' },
+    'awaiting_extra':     { requester:'Extra Info Requested' },
     'inspection':         { requester:'Under Inspection' },
     'approved':           { requester:'Approved · At Gate' },
     'rejected':           { requester:'Rejected' },
@@ -274,7 +297,7 @@ function statusLabel(status, viewerRole) {
   return entry ? entry.requester : status;
 }
 const STATUS_BADGE_CLASS = {
-  'awaiting_manager':'badge-pending','awaiting_safety':'badge-pending','awaiting_logistics':'badge-pending',
+  'awaiting_manager':'badge-pending','awaiting_safety':'badge-pending','awaiting_logistics':'badge-pending','awaiting_extra':'badge-upload',
   'inspection':'badge-upload','approved':'badge-approved','rejected':'badge-rejected','finished':'badge-finished','archived':'badge-archived',
 };
 function statusBadge(status, viewerRole) {
@@ -285,7 +308,7 @@ function cycleStepHTML(r) {
   let steps = [
     { label:'Manager',   status: r.status === 'awaiting_manager' ? 'active' : (r.cycle?.manager ? 'done' : 'pending') },
     { label:'Safety',    status: r.status === 'awaiting_safety' || r.status === 'inspection' ? 'active' : (r.cycle?.safety ? 'done' : (r.cycle?.manager ? 'pending' : 'locked')) },
-    { label:'Logistics', status: r.status === 'awaiting_logistics' ? 'active' : (r.cycle?.logistics ? 'done' : (r.cycle?.safety ? 'pending' : 'locked')) },
+    { label:'Logistics', status: r.status === 'awaiting_logistics' || r.status === 'awaiting_extra' ? 'active' : (r.cycle?.logistics ? 'done' : (r.cycle?.safety ? 'pending' : 'locked')) },
   ];
   if (isInternal(r)) steps = steps.slice(0, 2);
   steps = steps.concat([{ label:'Gate', status: r.status === 'approved' ? 'active' : (['finished','archived'].includes(r.status) ? 'done' : 'locked') }]);
@@ -326,6 +349,16 @@ function gateHTML(r) {
   return `<div style="margin-bottom:16px"><span style="${LBL}">Gate Confirmations</span>${rows}</div>`;
 }
 
+function extraHTML(r) {
+  const x = r.extra; if (!x) return '';
+  const ap = USER_REGISTRY[x.approver];
+  const st = ok => ok ? '<span style="color:var(--accent-green)">&#x2714; done</span>' : '<span style="color:var(--accent-orange)">&#x23F3; waiting</span>';
+  return `<div style="margin-bottom:16px"><span style="${LBL}">Extra Information Requested by ${esc(x.by)}</span>
+    <div class="gate-row" style="white-space:pre-wrap">${esc(x.note)}</div>
+    ${x.needDocs ? `<div class="gate-row">&#x1F4CE; Extra documents from ${esc(r.requester)}: ${st(x.docsDone)}</div>` : ''}
+    ${x.needApproval ? `<div class="gate-row">&#x270D;&#xFE0F; Extra approval from ${esc(ap ? ap.display : x.approver)}: ${st(x.approvalDone)}</div>` : ''}</div>`;
+}
+
 function detailBodyHTML(r) {
   const f = (l, v, full) => `<div${full ? ' style="grid-column:1/-1"' : ''}><label style="${LBL}">${l}</label><span style="font-size:13px;white-space:pre-wrap">${v}</span></div>`;
   const mgr = managerOf(r.requester);
@@ -345,8 +378,9 @@ function detailBodyHTML(r) {
       ${f('Notes &amp; Clarifications', esc(r.notes) || '—', true)}
     </div>
     ${linkedHTML(r)}
+    ${extraHTML(r)}
     ${gateHTML(r)}
-    ${r.documents && r.documents.length ? `<div style="margin-bottom:16px"><span style="${LBL}">Documents</span><div style="display:flex;flex-wrap:wrap;gap:8px">${r.documents.map(d => `<span class="doc-chip">&#x1F4C4; ${esc(d.name)} <small style="color:var(--text-muted)">${esc(d.size)}</small></span>`).join('')}</div></div>` : ''}
+    ${r.documents && r.documents.length ? `<div style="margin-bottom:16px"><span style="${LBL}">Documents</span><div style="display:flex;flex-wrap:wrap;gap:8px">${r.documents.map(d => `<span class="doc-chip">&#x1F4C4; ${d.extra ? '<b>[extra]</b> ' : ''}${esc(d.name)} <small style="color:var(--text-muted)">${esc(d.size)}</small></span>`).join('')}</div></div>` : ''}
     ${hist ? `<div><span style="${LBL}">Approval History</span><div class="history-list">${hist}</div></div>` : ''}`;
 }
 
@@ -473,7 +507,7 @@ function renderSidebar(activePage) {
         <div class="user-avatar ${avatarColor}">${u.username[0].toUpperCase()}</div>
         <div class="user-info"><div class="uname">${u.display || u.username}</div><div class="urole">${u.dept} &middot; ${roleLabel}</div></div>
       </div>
-      <div class="mode-tag">${MODE === 'cloud' ? '&#x2601; Cloud sync on' : '&#x1F4BE; Demo: this browser only'}</div>
+      <div class="mode-tag" style="${CLOUD_ERROR ? 'color:var(--accent-orange)' : ''}">${MODE === 'cloud' ? '&#x2601; Cloud sync on' : (CLOUD_ERROR ? '&#x26A0; Cloud sync FAILED (' + esc(CLOUD_ERROR) + ') — using this browser only' : '&#x1F4BE; Demo: this browser only')}</div>
       <button class="btn-logout" onclick="logout()">&#x21A0; Logout</button>
     </div>
   </div>`;
@@ -501,6 +535,7 @@ if (typeof document !== 'undefined') {
     document.body.appendChild(ld);
     await initData();
     ld.remove();
+    if (CLOUD_ERROR) setTimeout(() => toast('Cloud sync failed: ' + CLOUD_ERROR + '. Data is NOT shared between devices.', 'error'), 600);
     apps.forEach(el => {
       const s = document.createElement('script');
       s.textContent = el.textContent;

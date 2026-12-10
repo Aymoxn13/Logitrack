@@ -367,7 +367,7 @@ const todayTs = todayStart.getTime();
 const todays = reqs.filter(r => r.created >= todayTs);
 
 const visibleReqs = reqs.filter(r => canSee(u, r));
-const tPending = visibleReqs.filter(r => ['awaiting_manager','awaiting_safety','awaiting_logistics'].includes(r.status)).length;
+const tPending = visibleReqs.filter(r => ['awaiting_manager','awaiting_safety','awaiting_logistics','awaiting_extra'].includes(r.status)).length;
 const tAction  = visibleReqs.filter(r => canActOn(u, r)).length;
 const tUpload  = visibleReqs.filter(r => r.status === 'inspection').length;
 
